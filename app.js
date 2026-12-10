@@ -1,4 +1,4 @@
-import { exchange, recoverExponent, exposureYears, certificateCases, negotiate, tlsSteps } from './model.mjs';
+import { exchange, recoverExponent, exposureYears, certificateCases, negotiate, tlsSteps, sharedSecretExample, paintSteps } from './model.mjs';
 const $ = id => document.getElementById(id);
 const write = (id, text) => { $(id).textContent = text; };
 for (const button of document.querySelectorAll('[data-transport]')) button.addEventListener('click', () => {
@@ -12,7 +12,7 @@ function updateDH() {
   write('alice-value', a); write('bob-value', b);
   write('alice-public', `5^${a} mod 23 = ${r.A}`); write('bob-public', `5^${b} mod 23 = ${r.B}`);
   write('alice-secret', `${r.B}^${a} mod 23 = ${r.aliceSecret}`); write('bob-secret', `${r.A}^${b} mod 23 = ${r.bobSecret}`);
-  write('dh-result', `Both arrive at ${r.aliceSecret}. The secret itself never crosses the network.`);
+  write('dh-result', `Alice has s = ${r.aliceSecret}. Bob has s = ${r.bobSecret}. They sent ${r.A} and ${r.B}; neither sent their calculated secret.`);
   write('crack-result', 'Try each exponent from 1 to 21 and compare it with A.');
 }
 ['alice', 'bob'].forEach(id => $(id).addEventListener('input', updateDH));
@@ -73,3 +73,47 @@ if ('IntersectionObserver' in window) {
   }, { rootMargin: '-15% 0px -65% 0px', threshold: 0 });
   document.querySelectorAll('.chapter').forEach(section => observer.observe(section));
 }
+
+// The encryption result can finish after another selection; only render the latest choice.
+let sharedRequest = 0;
+async function updateSharedSecret() {
+  const request = ++sharedRequest;
+  const same = $('shared-key').value === 'same';
+  write('bob-key', same ? 's' : 't');
+  write('shared-result', 'Locking the message with a fresh secret…');
+  try {
+    const result = await sharedSecretExample(same);
+    if (request !== sharedRequest) return;
+    write('sealed-bytes', result.ciphertext);
+    write('unlocked-message', result.message ? `“${result.message}”` : 'Cannot unlock');
+    write('shared-result', result.message ? 'Alice has s. Bob has the same s. Bob recovers “Meet me at 6”; Eve only sees the ciphertext.' : 'Alice used s, but Bob tried t. The integrity check fails, so Bob receives no message.');
+    $('shared-result').classList.toggle('warning', !result.message);
+  } catch {
+    if (request !== sharedRequest) return;
+    write('shared-result', 'Live encryption is unavailable in this browser. The principle is unchanged: matching secrets unlock the message; a different key does not.');
+    write('sealed-bytes', 'Conceptual encrypted message');
+    write('unlocked-message', same ? '“Meet me at 6” (illustration)' : 'Cannot unlock (illustration)');
+  }
+}
+$('shared-key').addEventListener('change', updateSharedSecret);
+updateSharedSecret();
+let paintStep = 0;
+function showPaintStep(next) {
+  paintStep = Math.max(0, Math.min(paintSteps.length - 1, next));
+  const p = paintSteps[paintStep];
+  write('paint-count', `${paintStep + 1} / ${paintSteps.length}`);
+  for (const person of ['alice', 'bob']) {
+    $(`paint-${person}`).style.setProperty('--paint', p[person].color);
+    write(`paint-${person}-label`, p[person].label);
+    write(`paint-${person}-ingredients`, p[person].ingredients);
+  }
+  write('paint-public', p.public); write('paint-result', p.result);
+  document.querySelectorAll('[data-paint-step]').forEach((button, i) => {
+    if (i === paintStep) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current');
+  });
+  $('paint-back').disabled = paintStep === 0;
+  $('paint-next').disabled = paintStep === paintSteps.length - 1;
+}
+document.querySelectorAll('[data-paint-step]').forEach(button => button.addEventListener('click', () => showPaintStep(Number(button.dataset.paintStep))));
+$('paint-back').addEventListener('click', () => showPaintStep(paintStep - 1));
+$('paint-next').addEventListener('click', () => showPaintStep(paintStep + 1));

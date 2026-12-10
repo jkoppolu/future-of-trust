@@ -25,7 +25,9 @@ node --test tests/*.test.mjs
 node --check app.js
 ```
 
-The tests check every Diffie–Hellman slider combination, known arithmetic, timeline boundaries, certificate cases and all 108 migration policy/capability/attacker combinations.
+The tests check every Diffie–Hellman slider combination, known arithmetic, timeline boundaries, certificate cases, all 108 migration policy/capability/attacker combinations, and successful/failed decryption with matching/different AES-GCM keys.
+
+The story starts with a shared secret s, uses an explicitly hypothetical color-mixing analogy, and only then introduces Diffie–Hellman arithmetic. The encryption example generates fresh throwaway keys in the browser; it collects and sends no data.
 
 ## Publish
 

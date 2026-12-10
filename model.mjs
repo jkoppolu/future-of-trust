@@ -40,3 +40,42 @@ export const tlsSteps = [
   ['Client Finished', 'Browser to server · encrypted with handshake keys', 'The browser sends its own transcript authentication code. This confirms key possession, not the browser user’s identity. The server verifies it.'],
   ['Application data', 'Both directions · encrypted with application keys', 'Separately derived symmetric keys protect application records for confidentiality and integrity. In this simplified flow, both sides have completed the handshake.']
 ];
+
+// Fresh throwaway keys for a fixed, local-only educational message.
+export async function sharedSecretExample(matching) {
+  const subtle = globalThis.crypto.subtle;
+  const key = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const nonce = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, new TextEncoder().encode('Meet me at 6'));
+  const bobKey = matching ? key : await subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  let message = null;
+  try { message = new TextDecoder().decode(await subtle.decrypt({ name: 'AES-GCM', iv: nonce }, bobKey, encrypted)); }
+  catch (error) { if (error.name !== 'OperationError') throw error; }
+  return { message, ciphertext: [...new Uint8Array(encrypted)].map(n => n.toString(16).padStart(2, '0')).join(' ') };
+}
+export const paintSteps = [
+  {
+    alice: { color: '#f4c94c', label: 'Public yellow', ingredients: 'Starts with one portion of yellow.' },
+    bob: { color: '#f4c94c', label: 'Public yellow', ingredients: 'Starts with one portion of yellow.' },
+    public: 'The starting yellow is public. Eve knows it too.',
+    result: 'Start with something public. Alice, Bob and Eve all know the yellow.'
+  },
+  {
+    alice: { color: '#e6936e', label: 'Yellow + private pink', ingredients: 'Alice adds her pink. She keeps that original pink private.' },
+    bob: { color: '#9ea28f', label: 'Yellow + private blue', ingredients: 'Bob adds his blue. He keeps that original blue private.' },
+    public: 'Only yellow is public so far. The private colors stay with their owners.',
+    result: 'Each now has a different mixture: a public starting color combined with a private contribution.'
+  },
+  {
+    alice: { color: '#9ea28f', label: 'Receives Bob’s mixture', ingredients: 'Alice receives yellow + blue. Her own pink stays private.' },
+    bob: { color: '#e6936e', label: 'Receives Alice’s mixture', ingredients: 'Bob receives yellow + pink. His own blue stays private.' },
+    public: 'Eve sees yellow and both exchanged mixtures. Neither private color travels alone.',
+    result: 'Exchange the mixtures, not the private ingredients. Alice and Bob each receive the other person’s public contribution.'
+  },
+  {
+    alice: { color: '#b18b8f', label: 'Same final mixture s', ingredients: 'Bob’s (yellow + blue) + Alice’s pink.' },
+    bob: { color: '#b18b8f', label: 'Same final mixture s', ingredients: 'Alice’s (yellow + pink) + Bob’s blue.' },
+    public: 'No final mixture is sent. Eve still has only yellow and the two earlier mixtures.',
+    result: 'Both finish with yellow + pink + blue. The order differed, but the ingredients and amounts match: the same secret s on both sides.'
+  }
+];

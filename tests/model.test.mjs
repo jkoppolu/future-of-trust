@@ -48,3 +48,12 @@ test('invalid capabilities fail explicitly', () => assert.throws(() => negotiate
 test('TLS step order distinguishes certificates, proof and Finished', () => {
   assert.deepEqual(tlsSteps.map(s => s[0]), ['ClientHello','ServerHello','EncryptedExtensions','Certificate','CertificateVerify','Server Finished','Client Finished','Application data']);
 });
+
+test('the shared-secret example unlocks only with the matching key', async () => {
+  const { sharedSecretExample } = await import('../model.mjs');
+  const same = await sharedSecretExample(true), different = await sharedSecretExample(false);
+  assert.equal(same.message, 'Meet me at 6');
+  assert.equal(different.message, null);
+  assert.notEqual(same.ciphertext, different.ciphertext);
+  assert.ok(!same.ciphertext.includes('Meet me'));
+});
