@@ -1,4 +1,4 @@
-import { exchange, recoverExponent, exposureYears, certificateCases, negotiate, tlsSteps, sharedSecretExample, paintSteps } from './model.mjs';
+import { exchange, recoverExponent, exposureYears, certificateCases, negotiate, tlsSteps, sharedSecretExample, paintSteps, tlsKnowledge, kemSteps, migrationScenarios } from './model.mjs';
 const $ = id => document.getElementById(id);
 const write = (id, text) => { $(id).textContent = text; };
 for (const button of document.querySelectorAll('[data-transport]')) button.addEventListener('click', () => {
@@ -12,7 +12,7 @@ function updateDH() {
   write('alice-value', a); write('bob-value', b);
   write('alice-public', `5^${a} mod 23 = ${r.A}`); write('bob-public', `5^${b} mod 23 = ${r.B}`);
   write('alice-secret', `${r.B}^${a} mod 23 = ${r.aliceSecret}`); write('bob-secret', `${r.A}^${b} mod 23 = ${r.bobSecret}`);
-  write('dh-result', `Alice has s = ${r.aliceSecret}. Bob has s = ${r.bobSecret}. They sent ${r.A} and ${r.B}; neither sent their calculated secret.`);
+  write('dh-result', `Alice has s = ${r.aliceSecret}. Bob has s = ${r.bobSecret}. They exchange A = ${r.A} and B = ${r.B}, and compute s locally.${[r.A, r.B].includes(r.aliceSecret) ? " With these insecure toy values, a public contribution even equals s. This is not a secure parameter choice." : ""}`);
   write('crack-result', 'Try each exponent from 1 to 21 and compare it with A.');
 }
 ['alice', 'bob'].forEach(id => $(id).addEventListener('input', updateDH));
@@ -30,6 +30,9 @@ const stepButtons = [...document.querySelectorAll('#tls-steps button')];
 function showStep(next) {
   step = Math.max(0, Math.min(tlsSteps.length - 1, next));
   const [name, direction, explanation] = tlsSteps[step];
+  const knowledge = tlsKnowledge[step];
+  write('tls-question', knowledge.question); write('tls-secret-state', knowledge.secret);
+  write('tls-identity-state', knowledge.identity); write('tls-observer-state', knowledge.observer);
   write('tls-name', name); write('tls-direction', direction); write('tls-explanation', explanation); write('step-count', `${step + 1} / ${tlsSteps.length}`);
   stepButtons.forEach((b, i) => { if (i === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
   $('tls-back').disabled = step === 0; $('tls-next').disabled = step === tlsSteps.length - 1;
@@ -117,3 +120,32 @@ function showPaintStep(next) {
 document.querySelectorAll('[data-paint-step]').forEach(button => button.addEventListener('click', () => showPaintStep(Number(button.dataset.paintStep))));
 $('paint-back').addEventListener('click', () => showPaintStep(paintStep - 1));
 $('paint-next').addEventListener('click', () => showPaintStep(paintStep + 1));
+
+let kemStep = 0;
+function showKemStep(next) {
+  kemStep = Math.max(0, Math.min(kemSteps.length - 1, next));
+  const k = kemSteps[kemStep];
+  for (const name of ['alice', 'bob', 'public', 'result']) write(`kem-${name}`, k[name]);
+  write('kem-count', `${kemStep + 1} / ${kemSteps.length}`);
+  document.querySelectorAll('[data-kem-step]').forEach((button, i) => {
+    if (i === kemStep) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current');
+  });
+  $('kem-back').disabled = kemStep === 0;
+  $('kem-next').disabled = kemStep === kemSteps.length - 1;
+}
+document.querySelectorAll('[data-kem-step]').forEach(button => button.addEventListener('click', () => showKemStep(Number(button.dataset.kemStep))));
+$('kem-back').addEventListener('click', () => showKemStep(kemStep - 1));
+$('kem-next').addEventListener('click', () => showKemStep(kemStep + 1));
+const scenarioButtons = [...document.querySelectorAll('[data-scenario]')];
+scenarioButtons.forEach(button => button.addEventListener('click', () => {
+  const scenario = migrationScenarios[button.dataset.scenario];
+  for (const id of ['client', 'policy', 'auth']) $(id).value = scenario[id];
+  $('quantum-capable').checked = scenario.classicalBroken; $('kem-broken').checked = scenario.kemBroken;
+  write('scenario-question', scenario.prompt);
+  scenarioButtons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+  updateMigration();
+}));
+for (const id of ['client', 'policy', 'auth', 'quantum-capable', 'kem-broken']) $(id).addEventListener('change', () => {
+  scenarioButtons.forEach(b => b.setAttribute('aria-pressed', 'false'));
+  write('scenario-question', 'Custom experiment: check compatibility first, then assess passive recovery and active impersonation independently.');
+});

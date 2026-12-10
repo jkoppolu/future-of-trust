@@ -23,11 +23,14 @@ Node.js 20 or later:
 ```sh
 node --test tests/*.test.mjs
 node --check app.js
+python3 tests/structure.py
 ```
 
 The tests check every Diffie–Hellman slider combination, known arithmetic, timeline boundaries, certificate cases, all 108 migration policy/capability/attacker combinations, and successful/failed decryption with matching/different AES-GCM keys.
 
 The story starts with a shared secret s, uses an explicitly hypothetical color-mixing analogy, and only then introduces Diffie–Hellman arithmetic. The encryption example generates fresh throwaway keys in the browser; it collects and sends no data.
+
+The later chapters continue Alice, Bob and Eve’s story: trust anchors explain where certificate validation stops; the TLS explorer tracks shared-secret, identity and observer knowledge; a three-step capsule exchange introduces KEMs before ML-KEM; and four guided migration scenarios separate compatibility, recorded-traffic recovery and impersonation. The capsule and noisy-equation illustrations are conceptual, not cryptographic implementations.
 
 ## Publish
 

@@ -31,14 +31,24 @@ export function negotiate({ client, policy, auth, classicalBroken = false, kemBr
   return { connected: true, hybrid, pqAuth, confidential: hybrid ? !(classicalBroken && kemBroken) : !classicalBroken, authenticated: pqAuth || !classicalBroken };
 }
 export const tlsSteps = [
-  ['ClientHello', 'Browser to server · visible on the network', 'The browser offers versions, algorithms and an ephemeral public key share.'],
-  ['ServerHello', 'Server to browser · visible on the network', 'The server selects compatible parameters and sends its public share. Both sides compute the shared secret and derive handshake keys. Identity is not yet verified.'],
-  ['EncryptedExtensions', 'Server to browser · encrypted with handshake keys', 'The server confirms other negotiated settings. Messages after ServerHello are encrypted, but encryption alone has not yet proved who the server is.'],
-  ['Certificate', 'Server to browser · encrypted with handshake keys', 'The server sends its certificate chain. The browser validates the chain and requested domain name. Public certificates do not contain private keys.'],
-  ['CertificateVerify', 'Server to browser · encrypted with handshake keys', 'A signature binds the server’s certificate key to this handshake transcript. The browser verifies proof of possession of the private key.'],
-  ['Server Finished', 'Server to browser · encrypted with handshake keys', 'A key-derived authentication code checks the transcript and confirms the server’s handshake keys. The browser must verify it.'],
-  ['Client Finished', 'Browser to server · encrypted with handshake keys', 'The browser sends its own transcript authentication code. This confirms key possession, not the browser user’s identity. The server verifies it.'],
-  ['Application data', 'Both directions · encrypted with application keys', 'Separately derived symmetric keys protect application records for confidentiality and integrity. In this simplified flow, both sides have completed the handshake.']
+  ['ClientHello', 'Alice to Bob · visible on the network', 'Alice sends her supported methods and a fresh public contribution, like her first exchanged color mixture. Her private value stays with her.'],
+  ['ServerHello', 'Bob to Alice · visible on the network', 'Bob selects compatible methods and supplies his public contribution. Each side now computes s locally and derives keys for protecting the remaining setup messages. Those keys alone do not tell Alice who answered.'],
+  ['EncryptedExtensions', 'Bob to Alice · encrypted with handshake keys', 'Bob confirms other agreed settings inside the newly encrypted channel. Eve can no longer simply read these messages if the exchange is secure. Alice still has to check who holds the other end of that channel.'],
+  ['Certificate', 'Bob to Alice · encrypted with handshake keys', 'Bob sends the signed name-to-key bindings. Alice checks the requested domain and the path to a root she already trusts. Anyone could copy this public chain, so it is not yet proof that the peer owns Bob’s key.'],
+  ['CertificateVerify', 'Bob to Alice · encrypted with handshake keys', 'Bob signs a representation of the handshake so far. Alice checks it with the certificate’s public key. This ties possession of Bob’s signing key to the public contributions and choices in this conversation. She still must verify Finished.'],
+  ['Server Finished', 'Bob to Alice · encrypted with handshake keys', 'Bob sends a secret-derived check of the transcript. Alice verifies it to confirm the handshake key material and the conversation record. With the certificate and signature checks also passed, she accepts the server authentication.'],
+  ['Client Finished', 'Alice to Bob · encrypted with handshake keys', 'Alice sends her own secret-derived transcript check, which Bob verifies. Both sides now have the required confirmation for this teaching flow. It proves Alice’s side has the keys, not the real-world identity of the browser’s user.'],
+  ['Application data', 'Both directions · encrypted with application keys', 'Alice can finally send “Meet me at 6.” TLS uses separate traffic keys for each direction and checks each protected record for tampering. Eve still sees traffic metadata; encryption does not make either endpoint honest.']
+];
+export const tlsKnowledge = [
+  { question: 'Which methods can we both use?', secret: 'Not yet', identity: 'Not verified', observer: 'The offered methods and Alice’s public contribution.' },
+  { question: 'Can we independently arrive at the same s?', secret: 'Computed locally; handshake keys derived', identity: 'Not verified', observer: 'Both public contributions and the selected methods, not s.' },
+  { question: 'Which other settings did Bob agree to?', secret: 'Handshake encryption is available', identity: 'Still not verified', observer: 'Encrypted records and metadata, under the secure-exchange assumption.' },
+  { question: 'Which public key is authorized for this name?', secret: 'Handshake keys available', identity: 'Name-to-key binding checked; possession still unproved', observer: 'Encrypted records, including the certificate message.' },
+  { question: 'Does this peer hold that key for this conversation?', secret: 'Handshake keys available', identity: 'Signing-key possession checked; Finished still pending', observer: 'Encrypted records; the handshake signature is inside them.' },
+  { question: 'Do the keys and the conversation record check out?', secret: 'Alice has verified Bob’s key confirmation', identity: 'Server accepted after all checks pass', observer: 'Encrypted records; no session secret is transmitted.' },
+  { question: 'Can Alice confirm her view to Bob?', secret: 'Both required Finished checks passed', identity: 'Server authenticated; browser user not identified', observer: 'Encrypted records and metadata.' },
+  { question: 'Can we now send the actual message?', secret: 'Separate application traffic keys in use', identity: 'Server authenticated in this flow', observer: 'Encrypted content, addresses, sizes and timing.' }
 ];
 
 // Fresh throwaway keys for a fixed, local-only educational message.
@@ -79,3 +89,15 @@ export const paintSteps = [
     result: 'Both finish with yellow + pink + blue. The order differed, but the ingredients and amounts match: the same secret s on both sides.'
   }
 ];
+
+export const kemSteps = [
+  { alice: 'Keeps a private decapsulation key. Sends the public encapsulation key.', bob: 'Receives Alice’s public key. No shared secret yet.', public: 'Alice’s public key, not her private key.', result: 'A public key can travel openly. It is designed not to reveal the private key.' },
+  { alice: 'Still holds her private key. Receives Bob’s ciphertext c.', bob: 'Encapsulation produces s and c together. Bob keeps s and sends c.', public: 'The public key and ciphertext c. Neither private key nor s is sent.', result: 'Bob now has s. Alice has the capsule c and the private key needed to recover the same s.' },
+  { alice: 'Decapsulates c with her private key and obtains s.', bob: 'Already holds the matching s from encapsulation.', public: 'Exactly the same public messages as before. No additional secret crosses the network.', result: 'Alice has s. Bob has s. That is the same outcome as before, reached through a different construction. Authentication is still a separate job.' }
+];
+export const migrationScenarios = {
+  legacy: { client: 'legacy', policy: 'prefer', auth: 'classical', classicalBroken: true, kemBroken: false, prompt: 'Alice’s old client connects using classical methods. Predict: will Bob’s hybrid support protect this particular recorded session?' },
+  hybrid: { client: 'hybrid', policy: 'prefer', auth: 'classical', classicalBroken: true, kemBroken: false, prompt: 'The key exchange uses both routes, but signatures remain classical. Compare passive decryption with active impersonation: do they have the same answer?' },
+  full: { client: 'full', policy: 'require', auth: 'require', classicalBroken: true, kemBroken: false, prompt: 'Both sides support hybrid keys and a complete PQ authentication path. Now break ML-KEM as well: which protection changes, and which does not?' },
+  strict: { client: 'legacy', policy: 'require', auth: 'classical', classicalBroken: true, kemBroken: false, prompt: 'Bob requires a hybrid exchange, but Alice cannot perform one. Predict: should this connect with weaker protection, or refuse?' }
+};
